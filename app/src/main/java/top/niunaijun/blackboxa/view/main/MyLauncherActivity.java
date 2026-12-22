@@ -51,7 +51,7 @@ import java.util.Set;
 
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.utils.AbiUtils;
-import top.niunaijun.blackboxa.view.setting.MySettingActivity;
+import top.niunaijun.blackboxa.view.setting.MySettingsActivity;
 
 /**
  * FBlackBox Launcher — single-file UI.
@@ -68,9 +68,7 @@ import top.niunaijun.blackboxa.view.setting.MySettingActivity;
 public class MyLauncherActivity extends AppCompatActivity {
 
     private static final int USER_ID = 0;
-    private static final int REQ_PICK_APK = 1001;
-
-    private static final String PREFS_NAME = "blackbox_launcher_prefs_v1";
+    priv. static final String PREFS_NAME = "blackbox_launcher_prefs_v1";
     private static final String KEY_CLONED_APPS = "cloned_apps";
     private static final String KEY_LAST_LAUNCH_PREFIX = "last_launch_";
 
@@ -329,7 +327,7 @@ public class MyLauncherActivity extends AppCompatActivity {
                         closeDrawer();
                         try {
                             startActivity(new Intent(
-                                    MyLauncherActivity.this, MySettingActivity.class));
+                                    MyLauncherActivity.this, MySettingsActivity.class));
                         } catch (Throwable t) {
                             toast("Failed to open Settings");
                         }
