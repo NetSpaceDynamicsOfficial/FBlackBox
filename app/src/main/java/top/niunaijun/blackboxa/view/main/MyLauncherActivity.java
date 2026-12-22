@@ -6,16 +6,20 @@ import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 import android.text.Editable;
 import android.text.TextUtils;
 import android.text.TextWatcher;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -33,6 +37,8 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -48,43 +54,54 @@ import top.niunaijun.blackbox.utils.AbiUtils;
 import top.niunaijun.blackboxa.view.setting.SettingActivity;
 
 /**
- * Single-file launcher / manager UI for FBlackBox.
- * - Dark dashboard listing all cloned apps
- * - Top-left menu: browse & clone installed apps (searchable, scrollable)
- * - Top-right menu: open SettingActivity
- * - Launch overlay with progress while sandbox boots
- * - Long-press card: Launch / Stop / Clear / Uninstall
- * - Persisted app list & last-launch timestamps in SharedPreferences
+ * FBlackBox Launcher — single-file UI.
+ *
+ * Features:
+ *  - Dark dashboard listing cloned/sandboxed apps
+ *  - Left slide-in drawer menu with: Home, Installed Apps, Import APK, Settings, About
+ *  - "Import APK" opens any file manager to pick an APK, copies it to cache, installs
+ *    into the sandbox via BlackBoxCore.installPackageAsUser(File, int), and refreshes home
+ *  - Launch overlay with progress while sandbox boots
+ *  - Long-press app card: Launch / Force Stop / Clear Data / Uninstall
+ *  - Persistence via SharedPreferences
  */
 public class MyLauncherActivity extends AppCompatActivity {
 
     private static final int USER_ID = 0;
+    private static final int REQ_PICK_APK = 1001;
 
     private static final String PREFS_NAME = "blackbox_launcher_prefs_v1";
     private static final String KEY_CLONED_APPS = "cloned_apps";
     private static final String KEY_LAST_LAUNCH_PREFIX = "last_launch_";
 
-    // Palette (dark dashboard)
-    private static final int COLOR_BG            = 0xFF0F172A;
-    private static final int COLOR_CARD          = 0xFF1E293B;
-    private static final int COLOR_ACCENT        = 0xFF3B82F6;
-    private static final int COLOR_TEXT          = 0xFFE2E8F0;
-    private static final int COLOR_MUTED         = 0xFF94A3B8;
-    private static final int COLOR_SUCCESS       = 0xFF10B981;
-    private static final int COLOR_SUCCESS_BG    = 0xFF064E3B;
-    private static final int COLOR_ADD_BG        = 0xFF1E3A8A;
+    private static final int COLOR_BG         = 0xFF0F172A;
+    private static final int COLOR_CARD       = 0xFF1E293B;
+    private static final int COLOR_BORDER     = 0xFF334155;
+    private static final int COLOR_ACCENT     = 0xFF3B82F6;
+    private static final int COLOR_TEXT       = 0xFFE2E8F0;
+    private static final int COLOR_MUTED      = 0xFF94A3B8;
+    private static final int COLOR_SUCCESS    = 0xFF10B981;
+    private static final int COLOR_SUCCESS_BG = 0xFF064E3B;
+    private static final int COLOR_ADD_BG     = 0xFF1E3A8A;
+    private static final int COLOR_DRAWER_HDR = 0xFF172033;
 
-    private LinearLayout rootLayout;
-    private LinearLayout headerBar;
-    private FrameLayout contentContainer;
+    // Root & primary content
+    private FrameLayout rootFrame;
     private LinearLayout homeGrid;
     private LinearLayout emptyState;
 
+    // Drawer
+    private LinearLayout drawerPanel;
+    private View drawerOverlay;
+    private int drawerWidthPx;
+    private boolean drawerOpen = false;
+
+    // State
     private SharedPreferences prefs;
     private final List<ApplicationInfo> clonedApps = new ArrayList<>();
     private final Map<String, Long> launchTimestamps = new HashMap<>();
-
-    private boolean isLaunching = false;
+    private boolean isBusy = false;
+    private Dialog overlayDialog;
 
     // ============================================================
     // LIFECYCLE
@@ -111,37 +128,62 @@ public class MyLauncherActivity extends AppCompatActivity {
     }
 
     // ============================================================
-    // UI CONSTRUCTION (programmatic, no XML)
+    // UI CONSTRUCTION
     // ============================================================
 
     private void buildUi() {
-        rootLayout = new LinearLayout(this);
-        rootLayout.setOrientation(LinearLayout.VERTICAL);
-        rootLayout.setBackgroundColor(COLOR_BG);
+        rootFrame = new FrameLayout(this);
+        rootFrame.setBackgroundColor(COLOR_BG);
 
-        headerBar = buildHeader();
-        rootLayout.addView(headerBar, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        contentContainer = new FrameLayout(this);
-        rootLayout.addView(contentContainer, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // Main content (header + scroll)
+        LinearLayout mainContent = new LinearLayout(this);
+        mainContent.setOrientation(LinearLayout.VERTICAL);
+        mainContent.addView(buildHeader());
 
         ScrollView scrollView = new ScrollView(this);
-        scrollView.setLayoutParams(new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         homeGrid = new LinearLayout(this);
         homeGrid.setOrientation(LinearLayout.VERTICAL);
-        homeGrid.setPadding(dp(14), dp(14), dp(14), dp(14));
+        homeGrid.setPadding(dp(14), dp(14), dp(14), dp(24));
         scrollView.addView(homeGrid, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        contentContainer.addView(scrollView);
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        mainContent.addView(scrollView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
 
+        rootFrame.addView(mainContent, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Empty state overlay
         emptyState = buildEmptyState();
-        contentContainer.addView(emptyState, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        rootFrame.addView(emptyState, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
 
-        setContentView(rootLayout);
+        // Dim overlay for drawer
+        drawerOverlay = new View(this);
+        drawerOverlay.setBackgroundColor(0x99000000);
+        drawerOverlay.setVisibility(View.GONE);
+        drawerOverlay.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                closeDrawer();
+            }
+        });
+        rootFrame.addView(drawerOverlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT));
+
+        // Drawer panel (off-screen initially)
+        drawerWidthPx = dp(280);
+        drawerPanel = buildDrawerPanel();
+        FrameLayout.LayoutParams drawerLp = new FrameLayout.LayoutParams(
+                drawerWidthPx, ViewGroup.LayoutParams.MATCH_PARENT);
+        rootFrame.addView(drawerPanel, drawerLp);
+        drawerPanel.setTranslationX(-drawerWidthPx);
+
+        setContentView(rootFrame);
     }
 
     private LinearLayout buildHeader() {
@@ -151,7 +193,6 @@ public class MyLauncherActivity extends AppCompatActivity {
         header.setPadding(dp(6), dp(10), dp(6), dp(10));
         header.setGravity(Gravity.CENTER_VERTICAL);
 
-        // Top-left: Menu button
         TextView menuBtn = new TextView(this);
         menuBtn.setText("\u2630"); // ☰
         menuBtn.setTextSize(24);
@@ -160,13 +201,13 @@ public class MyLauncherActivity extends AppCompatActivity {
         menuBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                openInstalledAppsDialog();
+                openDrawer();
             }
         });
         header.addView(menuBtn, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // Title
         TextView title = new TextView(this);
         title.setText("BlackBox");
         title.setTextColor(COLOR_TEXT);
@@ -177,7 +218,6 @@ public class MyLauncherActivity extends AppCompatActivity {
         titleLp.leftMargin = dp(4);
         header.addView(title, titleLp);
 
-        // Top-right: Settings button
         TextView settingsBtn = new TextView(this);
         settingsBtn.setText("\u2699"); // ⚙
         settingsBtn.setTextSize(24);
@@ -190,7 +230,8 @@ public class MyLauncherActivity extends AppCompatActivity {
             }
         });
         header.addView(settingsBtn, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
 
         return header;
     }
@@ -216,7 +257,7 @@ public class MyLauncherActivity extends AppCompatActivity {
         empty.addView(text);
 
         TextView hint = new TextView(this);
-        hint.setText("Tap the menu button (\u2630) at the top-left to add apps from your device.");
+        hint.setText("Tap \u2630 at the top-left, then choose 'Import APK' or 'Installed Apps'.");
         hint.setTextColor(COLOR_MUTED);
         hint.setTextSize(14);
         hint.setGravity(Gravity.CENTER);
@@ -224,6 +265,170 @@ public class MyLauncherActivity extends AppCompatActivity {
         empty.addView(hint);
 
         return empty;
+    }
+
+    // ============================================================
+    // DRAWER
+    // ============================================================
+
+    private LinearLayout buildDrawerPanel() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackgroundColor(COLOR_CARD);
+
+        // Drawer header
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(20), dp(22), dp(16), dp(22));
+        header.setBackgroundColor(COLOR_DRAWER_HDR);
+
+        TextView logo = new TextView(this);
+        logo.setText("\uD83D\uDCE6  BlackBox");
+        logo.setTextColor(COLOR_TEXT);
+        logo.setTextSize(18);
+        logo.setTypeface(null, Typeface.BOLD);
+        header.addView(logo);
+
+        panel.addView(header, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // Menu items
+        panel.addView(buildDrawerItem("Home", "\uD83C\uDFE0",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        closeDrawer();
+                        refreshHome();
+                    }
+                }));
+
+        panel.addView(buildDrawerItem("Installed Apps", "\uD83D\uDCD1",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        closeDrawer();
+                        openInstalledAppsDialog();
+                    }
+                }));
+
+        panel.addView(buildDrawerItem("Import APK", "\u2B07\uFE0F",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        closeDrawer();
+                        openApkPicker();
+                    }
+                }));
+
+        panel.addView(buildDrawerItem("Settings", "\u2699\uFE0F",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        closeDrawer();
+                        try {
+                            startActivity(new Intent(
+                                    MyLauncherActivity.this, SettingActivity.class));
+                        } catch (Throwable t) {
+                            toast("Failed to open Settings");
+                        }
+                    }
+                }));
+
+        panel.addView(buildDrawerItem("About", "\u2139\uFE0F",
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        closeDrawer();
+                        showAboutDialog();
+                    }
+                }));
+
+        // Spacer
+        View spacer = new View(this);
+        panel.addView(spacer, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        // Footer
+        TextView footer = new TextView(this);
+        footer.setText("FBlackBox  \u00B7  v1.0");
+        footer.setTextColor(COLOR_MUTED);
+        footer.setTextSize(11);
+        footer.setGravity(Gravity.CENTER);
+        footer.setPadding(0, dp(16), 0, dp(16));
+        panel.addView(footer, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        return panel;
+    }
+
+    private View buildDrawerItem(String title, String emoji, final Runnable action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(20), dp(14), dp(20), dp(14));
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        try {
+            TypedValue tv = new TypedValue();
+            if (getTheme().resolveAttribute(
+                    android.R.attr.selectableItemBackground, tv, true)) {
+                row.setBackgroundResource(tv.resourceId);
+            }
+        } catch (Throwable ignored) {}
+
+        TextView icon = new TextView(this);
+        icon.setText(emoji);
+        icon.setTextSize(18);
+        row.addView(icon, new LinearLayout.LayoutParams(
+                dp(28), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        TextView titleView = new TextView(this);
+        titleView.setText(title);
+        titleView.setTextColor(COLOR_TEXT);
+        titleView.setTextSize(15);
+        titleView.setPadding(dp(14), 0, 0, 0);
+        row.addView(titleView, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        row.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                action.run();
+            }
+        });
+
+        return row;
+    }
+
+    private void openDrawer() {
+        if (drawerOpen) return;
+        drawerOpen = true;
+        drawerOverlay.setVisibility(View.VISIBLE);
+        drawerOverlay.setAlpha(0f);
+        drawerOverlay.animate().alpha(1f).setDuration(220).start();
+        drawerPanel.animate().translationX(0f).setDuration(220).start();
+    }
+
+    private void closeDrawer() {
+        if (!drawerOpen) return;
+        drawerOpen = false;
+        drawerPanel.animate().translationX(-drawerWidthPx).setDuration(220).start();
+        drawerOverlay.animate().alpha(0f).setDuration(220).start();
+        drawerPanel.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (!drawerOpen) {
+                    drawerOverlay.setVisibility(View.GONE);
+                }
+            }
+        }, 240);
     }
 
     // ============================================================
@@ -264,7 +469,8 @@ public class MyLauncherActivity extends AppCompatActivity {
         card.setClickable(true);
         card.setFocusable(true);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(10);
         card.setLayoutParams(lp);
 
@@ -302,7 +508,7 @@ public class MyLauncherActivity extends AppCompatActivity {
         badgeRow.setPadding(0, dp(6), 0, 0);
 
         TextView badge = new TextView(this);
-        badge.setText("\u25CF Cloned"); // ● Cloned
+        badge.setText("\u25CF Cloned");
         badge.setTextColor(COLOR_SUCCESS);
         badge.setTextSize(11);
         badgeRow.addView(badge);
@@ -315,10 +521,8 @@ public class MyLauncherActivity extends AppCompatActivity {
             time.setTextSize(11);
             badgeRow.addView(time);
         }
-
         textCol.addView(badgeRow);
 
-        // Single-click: launch
         card.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -326,7 +530,6 @@ public class MyLauncherActivity extends AppCompatActivity {
             }
         });
 
-        // Long-click: manage
         card.setOnLongClickListener(new View.OnLongClickListener() {
             @Override
             public boolean onLongClick(View v) {
@@ -339,7 +542,7 @@ public class MyLauncherActivity extends AppCompatActivity {
     }
 
     // ============================================================
-    // INSTALLED APPS DIALOG (top-left menu)
+    // INSTALLED APPS DIALOG (from drawer)
     // ============================================================
 
     private void openInstalledAppsDialog() {
@@ -364,7 +567,7 @@ public class MyLauncherActivity extends AppCompatActivity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView closeBtn = new TextView(this);
-        closeBtn.setText("\u2715"); // ✕
+        closeBtn.setText("\u2715");
         closeBtn.setTextColor(COLOR_MUTED);
         closeBtn.setTextSize(18);
         closeBtn.setPadding(dp(12), dp(4), dp(12), dp(4));
@@ -375,12 +578,13 @@ public class MyLauncherActivity extends AppCompatActivity {
             }
         });
         titleRow.addView(closeBtn, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
 
         container.addView(titleRow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // Search bar
         final EditText search = new EditText(this);
         search.setHint("Search by name or package...");
         search.setHintTextColor(COLOR_MUTED);
@@ -390,20 +594,20 @@ public class MyLauncherActivity extends AppCompatActivity {
         search.setBackground(buildRoundRect(COLOR_CARD, dp(10)));
         search.setPadding(dp(14), dp(12), dp(14), dp(12));
         LinearLayout.LayoutParams searchLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
         searchLp.topMargin = dp(12);
         searchLp.bottomMargin = dp(12);
         container.addView(search, searchLp);
 
-        // Scrollable list
         ScrollView scrollView = new ScrollView(this);
-        LinearLayout.LayoutParams scrollLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-        scrollView.setLayoutParams(scrollLp);
+        scrollView.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         final LinearLayout listContainer = new LinearLayout(this);
         listContainer.setOrientation(LinearLayout.VERTICAL);
         scrollView.addView(listContainer, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
         container.addView(scrollView);
 
         final List<ApplicationInfo> allApps = loadInstalledApps();
@@ -428,7 +632,8 @@ public class MyLauncherActivity extends AppCompatActivity {
                         }
                     }
                     count++;
-                    listContainer.addView(buildInstalledAppRow(info, name, clonedPkgs, dialog));
+                    listContainer.addView(
+                            buildInstalledAppRow(info, name, clonedPkgs, dialog));
                 }
                 if (count == 0) {
                     TextView empty = new TextView(MyLauncherActivity.this);
@@ -485,7 +690,8 @@ public class MyLauncherActivity extends AppCompatActivity {
         row.setClickable(true);
         row.setFocusable(true);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(8);
         row.setLayoutParams(lp);
 
@@ -512,9 +718,7 @@ public class MyLauncherActivity extends AppCompatActivity {
         String versionName = "";
         try {
             PackageInfo pi = getPackageManager().getPackageInfo(pkg, 0);
-            if (pi != null && pi.versionName != null) {
-                versionName = pi.versionName;
-            }
+            if (pi != null && pi.versionName != null) versionName = pi.versionName;
         } catch (Throwable ignored) {}
 
         String sub = pkg + (versionName.isEmpty() ? "" : "  \u00B7  v" + versionName);
@@ -533,9 +737,11 @@ public class MyLauncherActivity extends AppCompatActivity {
         badge.setTextSize(11);
         badge.setTypeface(null, Typeface.BOLD);
         badge.setPadding(dp(8), dp(4), dp(8), dp(4));
-        badge.setBackground(buildRoundRect(isCloned ? COLOR_SUCCESS_BG : COLOR_ADD_BG, dp(6)));
+        badge.setBackground(buildRoundRect(
+                isCloned ? COLOR_SUCCESS_BG : COLOR_ADD_BG, dp(6)));
         row.addView(badge, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
 
         row.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -571,23 +777,190 @@ public class MyLauncherActivity extends AppCompatActivity {
         Collections.sort(result, new Comparator<ApplicationInfo>() {
             @Override
             public int compare(ApplicationInfo a, ApplicationInfo b) {
-                String la = loadAppName(a.packageName, a);
-                String lb = loadAppName(b.packageName, b);
-                return la.compareToIgnoreCase(lb);
+                return loadAppName(a.packageName, a)
+                        .compareToIgnoreCase(loadAppName(b.packageName, b));
             }
         });
         return result;
     }
 
     // ============================================================
-    // LAUNCH SCREEN + SANDBOX LAUNCH
+    // APK IMPORT (from drawer "Import APK")
     // ============================================================
 
-    private void showLaunchScreenAndLaunch(final ApplicationInfo info, final String appName) {
-        if (isLaunching) {
+    private void openApkPicker() {
+        if (isBusy) {
+            toast("Another operation in progress");
             return;
         }
-        isLaunching = true;
+        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        Intent chooser = Intent.createChooser(intent, "Select APK file");
+        try {
+            startActivityForResult(chooser, REQ_PICK_APK);
+        } catch (Throwable t) {
+            try {
+                startActivityForResult(intent, REQ_PICK_APK);
+            } catch (Throwable t2) {
+                toast("No file manager available");
+            }
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_PICK_APK && resultCode == RESULT_OK
+                && data != null && data.getData() != null) {
+            handlePickedApk(data.getData());
+        }
+    }
+
+    private void handlePickedApk(final Uri uri) {
+        if (isBusy) {
+            toast("Another operation in progress");
+            return;
+        }
+        isBusy = true;
+
+        showOverlay("Importing APK...", "Copying file to sandbox...");
+
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                File tempApk = null;
+                String failure = null;
+                String pkgName = null;
+                String appName = null;
+
+                try {
+                    // 1. Resolve display name
+                    String displayName = "imported.apk";
+                    try {
+                        Cursor cursor = getContentResolver()
+                                .query(uri, null, null, null, null);
+                        if (cursor != null) {
+                            int idx = cursor.getColumnIndex(
+                                    OpenableColumns.DISPLAY_NAME);
+                            if (idx >= 0 && cursor.moveToFirst()) {
+                                String n = cursor.getString(idx);
+                                if (n != null && !n.isEmpty()) displayName = n;
+                            }
+                            cursor.close();
+                        }
+                    } catch (Throwable ignored) {}
+
+                    if (!displayName.toLowerCase().endsWith(".apk")) {
+                        displayName = displayName + ".apk";
+                    }
+
+                    // 2. Copy to cache dir
+                    File cacheDir = new File(getCacheDir(), "apk_import");
+                    if (!cacheDir.exists()) cacheDir.mkdirs();
+                    tempApk = new File(cacheDir, displayName);
+                    if (tempApk.exists()) tempApk.delete();
+
+                    InputStream in = getContentResolver().openInputStream(uri);
+                    if (in == null) throw new IllegalStateException(
+                            "Cannot open selected file");
+                    FileOutputStream out = new FileOutputStream(tempApk);
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    out.close();
+                    in.close();
+
+                    // 3. Validate APK
+                    PackageManager pm = getPackageManager();
+                    PackageInfo archiveInfo = pm.getPackageArchiveInfo(
+                            tempApk.getAbsolutePath(), 0);
+                    if (archiveInfo == null) {
+                        throw new IllegalStateException("Not a valid APK file");
+                    }
+                    pkgName = archiveInfo.packageName;
+                    try {
+                        archiveInfo.applicationInfo.sourceDir =
+                                tempApk.getAbsolutePath();
+                        archiveInfo.applicationInfo.publicSourceDir =
+                                tempApk.getAbsolutePath();
+                        CharSequence label = archiveInfo.applicationInfo
+                                .loadLabel(pm);
+                        if (label != null) appName = label.toString();
+                    } catch (Throwable ignored) {}
+                    if (appName == null) appName = pkgName;
+
+                    // 4. ABI support check
+                    if (!AbiUtils.isSupport(tempApk)) {
+                        throw new IllegalStateException(
+                                "APK ABI not supported by this build");
+                    }
+
+                    // 5. Install into sandbox
+                    BlackBoxCore bb = BlackBoxCore.get();
+                    if (bb == null) throw new IllegalStateException(
+                            "Sandbox engine not initialized");
+                    bb.installPackageAsUser(tempApk, USER_ID);
+
+                    // 6. Verify install
+                    boolean found = false;
+                    try {
+                        List<ApplicationInfo> list =
+                                bb.getInstalledApplications(0, USER_ID);
+                        if (list != null) {
+                            for (ApplicationInfo a : list) {
+                                if (a != null && pkgName.equals(a.packageName)) {
+                                    found = true;
+                                    break;
+                                }
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                    if (!found) throw new IllegalStateException("Install failed");
+
+                    // 7. Persist
+                    saveClonedApp(pkgName);
+                } catch (Throwable t) {
+                    failure = (t.getMessage() != null)
+                            ? t.getMessage() : "Unknown error";
+                } finally {
+                    if (tempApk != null) {
+                        try { tempApk.delete(); } catch (Throwable ignored) {}
+                    }
+                }
+
+                final String finalPkg = pkgName;
+                final String finalAppName = appName;
+                final String finalFailure = failure;
+
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        dismissOverlay();
+                        isBusy = false;
+                        if (finalFailure != null) {
+                            toast("Import failed: " + finalFailure);
+                        } else if (finalPkg != null) {
+                            toast("Installed: " + finalAppName);
+                            refreshHome();
+                        }
+                    }
+                });
+            }
+        }).start();
+    }
+
+    // ============================================================
+    // LAUNCH SCREEN + LAUNCH
+    // ============================================================
+
+    private void showLaunchScreenAndLaunch(final ApplicationInfo info,
+                                           final String appName) {
+        if (isBusy) {
+            toast("Another operation in progress");
+            return;
+        }
+        isBusy = true;
 
         final Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -613,7 +986,8 @@ public class MyLauncherActivity extends AppCompatActivity {
         nameView.setMaxLines(2);
         nameView.setEllipsize(TextUtils.TruncateAt.END);
         container.addView(nameView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView statusView = new TextView(this);
         statusView.setText("Starting Sandbox Engine...");
@@ -622,7 +996,8 @@ public class MyLauncherActivity extends AppCompatActivity {
         statusView.setGravity(Gravity.CENTER);
         statusView.setPadding(0, dp(8), 0, dp(20));
         container.addView(statusView, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
 
         ProgressBar progress = new ProgressBar(this);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
@@ -630,7 +1005,8 @@ public class MyLauncherActivity extends AppCompatActivity {
                     android.content.res.ColorStateList.valueOf(COLOR_ACCENT));
         }
         container.addView(progress, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
 
         dialog.setContentView(container);
         Window window = dialog.getWindow();
@@ -640,14 +1016,15 @@ public class MyLauncherActivity extends AppCompatActivity {
         try {
             dialog.show();
         } catch (Throwable t) {
-            isLaunching = false;
-            Toast.makeText(this, "Unable to show launch screen", Toast.LENGTH_SHORT).show();
+            isBusy = false;
+            toast("Unable to show launch screen");
             return;
         }
         window = dialog.getWindow();
         if (window != null) {
             window.setLayout(dp(300), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
+        overlayDialog = dialog;
 
         final String pkg = info.packageName;
 
@@ -663,9 +1040,7 @@ public class MyLauncherActivity extends AppCompatActivity {
                     } else {
                         try {
                             bb.installPackageAsUser(pkg, USER_ID);
-                        } catch (Throwable ignored) {
-                            // Already installed or other; we verify below
-                        }
+                        } catch (Throwable ignored) {}
 
                         boolean installed = false;
                         try {
@@ -690,7 +1065,8 @@ public class MyLauncherActivity extends AppCompatActivity {
                                 bb.launchApk(pkg, USER_ID);
                                 success = true;
                             } catch (Throwable t) {
-                                failureMessage[0] = "Launch failed: " + t.getMessage();
+                                failureMessage[0] = "Launch failed: "
+                                        + t.getMessage();
                             }
                         }
                     }
@@ -702,13 +1078,16 @@ public class MyLauncherActivity extends AppCompatActivity {
                 runOnUiThread(new Runnable() {
                     @Override
                     public void run() {
-                        safeDismiss(dialog);
-                        isLaunching = false;
+                        if (overlayDialog != null && overlayDialog.isShowing()) {
+                            safeDismiss(overlayDialog);
+                        }
+                        overlayDialog = null;
+                        isBusy = false;
                         if (!finalSuccess) {
                             String msg = failureMessage[0] != null
-                                    ? failureMessage[0] : "Failed to launch app";
-                            Toast.makeText(MyLauncherActivity.this, msg,
-                                    Toast.LENGTH_LONG).show();
+                                    ? failureMessage[0]
+                                    : "Failed to launch app";
+                            toast(msg);
                         } else {
                             refreshHome();
                         }
@@ -719,10 +1098,76 @@ public class MyLauncherActivity extends AppCompatActivity {
     }
 
     // ============================================================
-    // MANAGE DIALOG (long-press on card)
+    // INSTALL OVERLAY (used by APK import)
     // ============================================================
 
-    private void showManageDialog(final ApplicationInfo info, final String appName) {
+    private void showOverlay(String titleText, String statusText) {
+        dismissOverlay();
+
+        final Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setCancelable(false);
+
+        LinearLayout container = new LinearLayout(this);
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setGravity(Gravity.CENTER);
+        container.setBackground(buildRoundRect(COLOR_CARD, dp(18)));
+        container.setPadding(dp(28), dp(28), dp(28), dp(28));
+
+        ProgressBar progress = new ProgressBar(this);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            progress.setIndeterminateTintList(
+                    android.content.res.ColorStateList.valueOf(COLOR_ACCENT));
+        }
+        container.addView(progress);
+
+        TextView title = new TextView(this);
+        title.setText(titleText);
+        title.setTextColor(COLOR_TEXT);
+        title.setTextSize(16);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, dp(16), 0, 0);
+        container.addView(title);
+
+        TextView status = new TextView(this);
+        status.setText(statusText);
+        status.setTextColor(COLOR_MUTED);
+        status.setTextSize(13);
+        status.setGravity(Gravity.CENTER);
+        status.setPadding(0, dp(6), 0, 0);
+        container.addView(status);
+
+        dialog.setContentView(container);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        }
+        try {
+            dialog.show();
+        } catch (Throwable t) {
+            return;
+        }
+        window = dialog.getWindow();
+        if (window != null) {
+            window.setLayout(dp(280), ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        overlayDialog = dialog;
+    }
+
+    private void dismissOverlay() {
+        if (overlayDialog != null) {
+            safeDismiss(overlayDialog);
+            overlayDialog = null;
+        }
+    }
+
+    // ============================================================
+    // MANAGE DIALOG
+    // ============================================================
+
+    private void showManageDialog(final ApplicationInfo info,
+                                  final String appName) {
         final String pkg = info.packageName;
         final String[] options = {"Launch", "Force Stop", "Clear Data",
                 "Uninstall from Sandbox"};
@@ -755,10 +1200,9 @@ public class MyLauncherActivity extends AppCompatActivity {
     private void doForceStop(String pkg, String appName) {
         try {
             BlackBoxCore.get().stopPackage(pkg, USER_ID);
-            Toast.makeText(this, appName + " stopped", Toast.LENGTH_SHORT).show();
+            toast(appName + " stopped");
         } catch (Throwable t) {
-            Toast.makeText(this, "Stop failed: " + t.getMessage(),
-                    Toast.LENGTH_SHORT).show();
+            toast("Stop failed: " + t.getMessage());
         }
         refreshHome();
     }
@@ -766,10 +1210,9 @@ public class MyLauncherActivity extends AppCompatActivity {
     private void doClearData(String pkg, String appName) {
         try {
             BlackBoxCore.get().clearPackage(pkg, USER_ID);
-            Toast.makeText(this, appName + " data cleared", Toast.LENGTH_SHORT).show();
+            toast(appName + " data cleared");
         } catch (Throwable t) {
-            Toast.makeText(this, "Clear failed: " + t.getMessage(),
-                    Toast.LENGTH_SHORT).show();
+            toast("Clear failed: " + t.getMessage());
         }
         refreshHome();
     }
@@ -779,12 +1222,22 @@ public class MyLauncherActivity extends AppCompatActivity {
             BlackBoxCore.get().uninstallPackageAsUser(pkg, USER_ID);
             removeClonedApp(pkg);
             removeLastLaunch(pkg);
-            Toast.makeText(this, appName + " uninstalled", Toast.LENGTH_SHORT).show();
+            toast(appName + " uninstalled");
         } catch (Throwable t) {
-            Toast.makeText(this, "Uninstall failed: " + t.getMessage(),
-                    Toast.LENGTH_SHORT).show();
+            toast("Uninstall failed: " + t.getMessage());
         }
         refreshHome();
+    }
+
+    private void showAboutDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("About FBlackBox")
+                .setMessage("FBlackBox v1.0\n\n"
+                        + "Virtual engine for Android. Clone and run apps inside an "
+                        + "isolated sandbox without installing them on your device.\n\n"
+                        + "Supports Android 5.0 \u2013 12.0.")
+                .setPositiveButton("OK", null)
+                .show();
     }
 
     // ============================================================
@@ -798,19 +1251,16 @@ public class MyLauncherActivity extends AppCompatActivity {
         List<ApplicationInfo> installed;
         try {
             BlackBoxCore bb = BlackBoxCore.get();
-            installed = bb == null ? null : bb.getInstalledApplications(0, USER_ID);
+            installed = bb == null
+                    ? null : bb.getInstalledApplications(0, USER_ID);
         } catch (Throwable t) {
             installed = null;
         }
+        if (installed != null) clonedApps.addAll(installed);
 
-        if (installed != null) {
-            clonedApps.addAll(installed);
-        }
-
-        // Fallback: if sandbox returned nothing (e.g. re-init), try persisted list.
         if (clonedApps.isEmpty()) {
-            Set<String> saved = prefs.getStringSet(KEY_CLONED_APPS,
-                    new HashSet<String>());
+            Set<String> saved = prefs.getStringSet(
+                    KEY_CLONED_APPS, new HashSet<String>());
             if (saved != null && !saved.isEmpty()) {
                 PackageManager pm = getPackageManager();
                 for (String pkg : saved) {
@@ -822,7 +1272,6 @@ public class MyLauncherActivity extends AppCompatActivity {
             }
         }
 
-        // Sort: most recently launched first, then alphabetical.
         Collections.sort(clonedApps, new Comparator<ApplicationInfo>() {
             @Override
             public int compare(ApplicationInfo a, ApplicationInfo b) {
@@ -872,7 +1321,7 @@ public class MyLauncherActivity extends AppCompatActivity {
     }
 
     // ============================================================
-    // SMALL HELPERS
+    // HELPERS
     // ============================================================
 
     private String loadAppName(String pkg, ApplicationInfo info) {
@@ -902,7 +1351,7 @@ public class MyLauncherActivity extends AppCompatActivity {
         return null;
     }
 
-    private Drawable buildRoundRect(int color, int radiusPx) {
+    private GradientDrawable buildRoundRect(int color, int radiusPx) {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.RECTANGLE);
         d.setColor(color);
@@ -912,10 +1361,12 @@ public class MyLauncherActivity extends AppCompatActivity {
 
     private void safeDismiss(Dialog dialog) {
         try {
-            if (dialog != null && dialog.isShowing()) {
-                dialog.dismiss();
-            }
+            if (dialog != null && dialog.isShowing()) dialog.dismiss();
         } catch (Throwable ignored) {}
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
     private String formatTime(long timestamp) {
