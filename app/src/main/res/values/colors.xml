@@ -1,10 +1,69 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="primary">#3F3F3F</color>
-    <color name="primary_dark">#3F3F3F</color>
-    <color name="primary_light">#3F3F3F</color>
-    <color name="accent">#ffffff</color>
-    <color name="primary_text">#212121</color>
-    <color name="secondary_text">#757575</color>
-    <color name="white">#FFFFFFFF</color>
+
+    <!-- ========================================================= -->
+    <!-- Brand                                                     -->
+    <!-- ========================================================= -->
+    <color name="colorPrimary">#6366F1</color>          <!-- Indigo 500 -->
+    <color name="colorPrimaryDark">#4F46E5</color>      <!-- Indigo 600 -->
+    <color name="colorPrimaryLight">#818CF8</color>     <!-- Indigo 400 -->
+    <color name="colorPrimaryVariant">#4F46E5</color>
+    <color name="colorOnPrimary">#FFFFFF</color>
+
+    <color name="colorAccent">#A78BFA</color>           <!-- Violet 400 -->
+    <color name="colorAccentDark">#8B5CF6</color>       <!-- Violet 500 -->
+    <color name="colorSecondary">#A78BFA</color>
+    <color name="colorSecondaryVariant">#8B5CF6</color>
+    <color name="colorOnSecondary">#FFFFFF</color>
+
+    <!-- ========================================================= -->
+    <!-- Surfaces                                                  -->
+    <!-- ========================================================= -->
+    <color name="background">#F5F6FA</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="surface_variant">#F1F3F9</color>
+    <color name="surface_elevated">#FFFFFF</color>
+    <color name="colorSurface">#FFFFFF</color>
+    <color name="colorOnSurface">#0F172A</color>
+
+    <!-- ========================================================= -->
+    <!-- Content / text                                            -->
+    <!-- ========================================================= -->
+    <color name="on_surface">#0F172A</color>
+    <color name="on_surface_secondary">#64748B</color>
+    <color name="on_surface_tertiary">#94A3B8</color>
+
+    <!-- ========================================================= -->
+    <!-- Strokes & dividers                                        -->
+    <!-- ========================================================= -->
+    <color name="stroke_subtle">#E2E8F0</color>
+    <color name="stroke_strong">#CBD5E1</color>
+    <color name="divider">#E2E8F0</color>
+
+    <!-- ========================================================= -->
+    <!-- Interaction                                               -->
+    <!-- ========================================================= -->
+    <color name="ripple">#1F6366F1</color>
+    <color name="ripple_dark">#33FFFFFF</color>
+
+    <!-- ========================================================= -->
+    <!-- Badge                                                     -->
+    <!-- ========================================================= -->
+    <color name="badge_bg">#EEF2FF</color>
+    <color name="badge_text">#4F46E5</color>
+
+    <!-- ========================================================= -->
+    <!-- Semantic                                                  -->
+    <!-- ========================================================= -->
+    <color name="success">#10B981</color>
+    <color name="warning">#F59E0B</color>
+    <color name="error">#EF4444</color>
+
+    <!-- ========================================================= -->
+    <!-- Base (kept for compatibility with existing screens)       -->
+    <!-- ========================================================= -->
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+    <color name="transparent">#00000000</color>
+
 </resources>
