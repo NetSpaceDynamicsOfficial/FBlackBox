@@ -7,6 +7,7 @@ import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SwitchPreferenceCompat
 import top.niunaijun.blackbox.BlackBoxCore
 import top.niunaijun.blackboxa.R
+import top.niunaijun.blackboxa.app.App
 import top.niunaijun.blackboxa.app.AppManager
 import top.niunaijun.blackboxa.util.toast
 import top.niunaijun.blackboxa.view.gms.GmsManagerActivity
@@ -26,6 +27,9 @@ class SettingFragment : PreferenceFragmentCompat() {
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.setting, rootKey)
+
+        // NEW: theme switch — must match the "dark_mode" key in R.xml.setting
+        initTheme()
 
         xpEnable = findPreference("xp_enable")!!
         xpEnable.isChecked = BlackBoxCore.get().isXPEnable
@@ -69,6 +73,29 @@ class SettingFragment : PreferenceFragmentCompat() {
             val mEnable = AppManager.mBlackBoxLoader.fridaEnable()
             fridaPreference.setDefaultValue(mEnable)
             fridaPreference
+        }
+    }
+
+    /**
+     * Theme switch wiring.
+     * ON  -> MODE_DARK  (black background / white text / black bars)
+     * OFF -> MODE_LIGHT (white background / black text / white bars)
+     *
+     * Null-safe: if the "dark_mode" entry is missing from R.xml.setting,
+     * this silently does nothing instead of crashing.
+     */
+    private fun initTheme() {
+        val darkMode: SwitchPreferenceCompat =
+            findPreference("dark_mode") ?: return
+
+        // Reflect current persisted mode (App.isDarkMode reads the stored mode)
+        darkMode.isChecked = App.isDarkMode(requireContext())
+
+        darkMode.setOnPreferenceChangeListener { _, newValue ->
+            val wantDark = (newValue == true)
+            App.setThemeMode(if (wantDark) App.MODE_DARK else App.MODE_LIGHT)
+            // Return true so the preference UI updates; App recreates all activities.
+            true
         }
     }
 
