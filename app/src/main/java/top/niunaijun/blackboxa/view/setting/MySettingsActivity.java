@@ -1,4 +1,4 @@
-package top.niunaijun.blackboxa.view.main;
+package top.niunaijun.blackboxa.view.setting;
 
 import android.content.Intent;
 import android.content.res.ColorStateList;
@@ -22,7 +22,6 @@ import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackboxa.app.AppManager;
 import top.niunaijun.blackboxa.view.fake.FakeManagerActivity;
 import top.niunaijun.blackboxa.view.gms.GmsManagerActivity;
-import top.niunaijun.blackboxa.view.setting.SettingActivity;
 import top.niunaijun.blackboxa.view.xp.XpActivity;
 
 /**
@@ -78,7 +77,7 @@ public class MySettingsActivity extends AppCompatActivity {
                 new OnToggle() {
                     @Override
                     public void onToggle(boolean checked) {
-                        AppManager.mBlackBoxLoader.invalidHideRoot(checked);
+                        AppManager.getMBlackBoxLoader().invalidHideRoot(checked);
                     }
                 }));
 
@@ -89,7 +88,7 @@ public class MySettingsActivity extends AppCompatActivity {
                 new OnToggle() {
                     @Override
                     public void onToggle(boolean checked) {
-                        AppManager.mBlackBoxLoader.invalidHideXposed(checked);
+                        AppManager.getMBlackBoxLoader().invalidHideXposed(checked);
                     }
                 }));
 
@@ -111,7 +110,7 @@ public class MySettingsActivity extends AppCompatActivity {
                 new OnToggle() {
                     @Override
                     public void onToggle(boolean checked) {
-                        AppManager.mBlackBoxLoader.invalidDaemonEnable(checked);
+                        AppManager.getMBlackBoxLoader().invalidDaemonEnable(checked);
                     }
                 }));
 
@@ -122,7 +121,7 @@ public class MySettingsActivity extends AppCompatActivity {
                 new OnToggle() {
                     @Override
                     public void onToggle(boolean checked) {
-                        AppManager.mBlackBoxLoader.invalidFridaEnable(checked);
+                        AppManager.getMBlackBoxLoader().invalidFridaEnable(checked);
                     }
                 }));
 
@@ -161,7 +160,9 @@ public class MySettingsActivity extends AppCompatActivity {
                             return;
                         }
                         try {
-                            GmsManagerActivity.start(MySettingsActivity.this);
+                            startActivity(new Intent(
+                                    MySettingsActivity.this,
+                                    GmsManagerActivity.class));
                         } catch (Throwable t) {
                             toast("Failed to open GMS Manager");
                         }
@@ -219,7 +220,7 @@ public class MySettingsActivity extends AppCompatActivity {
 
     private boolean safeHideRoot() {
         try {
-            Boolean b = AppManager.mBlackBoxLoader.hideRoot();
+            Boolean b = AppManager.getMBlackBoxLoader().hideRoot();
             return b != null && b;
         } catch (Throwable t) {
             return false;
@@ -228,7 +229,7 @@ public class MySettingsActivity extends AppCompatActivity {
 
     private boolean safeHideXposed() {
         try {
-            Boolean b = AppManager.mBlackBoxLoader.hideXposed();
+            Boolean b = AppManager.getMBlackBoxLoader().hideXposed();
             return b != null && b;
         } catch (Throwable t) {
             return false;
@@ -246,7 +247,7 @@ public class MySettingsActivity extends AppCompatActivity {
 
     private boolean safeDaemonEnabled() {
         try {
-            Boolean b = AppManager.mBlackBoxLoader.daemonEnable();
+            Boolean b = AppManager.getMBlackBoxLoader().daemonEnable();
             return b != null && b;
         } catch (Throwable t) {
             return false;
@@ -255,7 +256,7 @@ public class MySettingsActivity extends AppCompatActivity {
 
     private boolean safeFridaEnabled() {
         try {
-            Boolean b = AppManager.mBlackBoxLoader.fridaEnable();
+            Boolean b = AppManager.getMBlackBoxLoader().fridaEnable();
             return b != null && b;
         } catch (Throwable t) {
             return false;
