@@ -2,11 +2,11 @@
 buildscript {
     ext.kotlin_version = '1.6.21'
     repositories {
-        jcenter()
-        mavenCentral()
         google()
+        mavenCentral()
         maven { url 'https://jitpack.io' }
-//        maven { url 'https://dl.bintray.com/umsdk/release' }
+        maven { url 'https://maven.aliyun.com/repository/jcenter' }
+        maven { url 'https://maven.aliyun.com/repository/public' }
     }
     dependencies {
         classpath 'com.android.tools.build:gradle:8.3.2'
@@ -17,11 +17,11 @@ buildscript {
 
 allprojects {
     repositories {
-        jcenter()
-        mavenCentral()
         google()
+        mavenCentral()
         maven { url 'https://jitpack.io' }
-//        maven { url 'https://dl.bintray.com/umsdk/release' }
+        maven { url 'https://maven.aliyun.com/repository/jcenter' }
+        maven { url 'https://maven.aliyun.com/repository/public' }
     }
 }
 
@@ -29,10 +29,8 @@ task clean(type: Delete) {
     delete rootProject.buildDir
 }
 
-
 ext {
     compileSdkVersion = 30
-    buildToolsVersion = "28.0.2"
     targetSdkVersion = 30
 
     versionName = '1.0'
