@@ -1,31 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<com.google.android.material.appbar.AppBarLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/toolbarLayout"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:background="@color/surface"
-    app:elevation="0dp"
-    app:expanded="false"
-    app:liftOnScroll="false">
-
-    <com.google.android.material.appbar.MaterialToolbar
+<com.google.android.material.appbar.MaterialToolbar xmlns:android="http://schemas.android.com/apk/res/android"
+        xmlns:app="http://schemas.android.com/apk/res-auto"
         android:id="@+id/toolbar"
         android:layout_width="match_parent"
-        android:layout_height="?attr/actionBarSize"
-        android:background="@android:color/transparent"
-        android:paddingStart="8dp"
-        android:paddingEnd="8dp"
-        app:contentInsetStartWithNavigation="8dp"
-        app:subtitleTextAppearance="@style/ToolbarSubtitle"
-        app:subtitleTextColor="@color/on_surface_secondary"
-        app:titleTextAppearance="@style/ToolbarTitle"
-        app:titleTextColor="@color/on_surface" />
+        android:layout_height="wrap_content"
+        android:background="@color/primary"
+        android:elevation="4dp"
+        android:theme="@style/ToolBarColorStyle"
+        app:subtitle="Personal Space"
+        app:subtitleTextColor="@color/subtitle_text"
+        app:title="@string/app_name"
+        app:titleTextColor="@color/white">
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/stroke_subtle" />
-
-</com.google.android.material.appbar.AppBarLayout>
+</com.google.android.material.appbar.MaterialToolbar>
