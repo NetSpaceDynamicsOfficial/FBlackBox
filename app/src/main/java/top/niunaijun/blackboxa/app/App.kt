@@ -28,14 +28,17 @@ class App : Application() {
 
     companion object {
 
-        @SuppressLint("StaticFieldLeak")
-        @Volatile
-        private lateinit var mContext: Context
+        private const val PREF_NAME = "app_theme_pref"
+        private const val PREF_KEY_THEME_MODE = "theme_mode"
 
         // Theme modes
         const val MODE_FOLLOW_SYSTEM = -1
         const val MODE_LIGHT = 0
         const val MODE_DARK = 1
+
+        @SuppressLint("StaticFieldLeak")
+        @Volatile
+        private lateinit var mContext: Context
 
         @Volatile
         private var themeMode: Int = MODE_FOLLOW_SYSTEM
@@ -50,13 +53,17 @@ class App : Application() {
 
         /**
          * Manually override the theme.
-         * Call with MODE_FOLLOW_SYSTEM / MODE_LIGHT / MODE_DARK.
-         * All currently running activities will be recreated so the change is visible.
+         * Persists the choice so it survives cold start, then recreates all
+         * currently running activities so the change is visible immediately.
          */
         @JvmStatic
         fun setThemeMode(mode: Int) {
             themeMode = mode
             val app = appInstance ?: return
+            app.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putInt(PREF_KEY_THEME_MODE, mode)
+                .apply()
             Handler(Looper.getMainLooper()).post {
                 app.recreateAllActivities()
             }
@@ -96,8 +103,18 @@ class App : Application() {
         Log.d("nfh", "App.onCreate")
         super.onCreate()
         appInstance = this
+        loadThemeMode()             // restore persisted theme before any Activity starts
         registerThemeCallbacks()
         AppManager.doOnCreate(mContext)
+    }
+
+    /**
+     * Reads the saved theme mode from SharedPreferences.
+     * Falls back to MODE_FOLLOW_SYSTEM if nothing has been saved yet.
+     */
+    private fun loadThemeMode() {
+        themeMode = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+            .getInt(PREF_KEY_THEME_MODE, MODE_FOLLOW_SYSTEM)
     }
 
     /**
