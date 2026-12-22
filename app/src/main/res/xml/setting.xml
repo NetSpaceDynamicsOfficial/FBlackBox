@@ -43,6 +43,13 @@
             app:key="frida_enable"
             app:title="@string/frida_enable" />
 
+        <!-- NEW: Dark mode toggle — key must match SettingFragment.initTheme() -->
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="dark_mode"
+            app:title="@string/dark_mode"
+            app:summary="@string/dark_mode_summary" />
+
     </PreferenceCategory>
 
 </PreferenceScreen>
