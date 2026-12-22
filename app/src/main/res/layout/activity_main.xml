@@ -59,7 +59,7 @@
             android:layout_marginBottom="20dp"
             android:contentDescription="Clone app"
             android:src="@drawable/ic_add"
-            app:backgroundTint="@color/accent"
+            app:backgroundTint="@color/white"
             app:elevation="6dp"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
