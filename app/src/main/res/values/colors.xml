@@ -11,7 +11,7 @@
     <color name="black">#000000</color>
 
     <!-- New semantic tokens for the redesigned home dashboard -->
-    <color name="background">#F7F8FA</color>
+    <color name="background">#000000</color>
     <color name="surface">#FFFFFFFF</color>
     <color name="stroke">#E2E8F0</color>
     <color name="subtitle_text">#CBD5E1</color>
