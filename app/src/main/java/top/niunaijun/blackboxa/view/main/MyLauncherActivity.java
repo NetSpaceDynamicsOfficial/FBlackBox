@@ -226,7 +226,7 @@ public class MyLauncherActivity extends AppCompatActivity {
         settingsBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                startActivity(new Intent(MyLauncherActivity.this, SettingActivity.class));
+                startActivity(new Intent(MyLauncherActivity.this, MySettingsActivity.class));
             }
         });
         header.addView(settingsBtn, new LinearLayout.LayoutParams(
