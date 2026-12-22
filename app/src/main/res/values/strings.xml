@@ -64,4 +64,7 @@
     <string name="no_gms">Currently, there is no Google service environment on mobile phones.</string>
     <string name="frida_enable">Frida</string>
     <string name="device_setting">Device info</string>
+
+    <string name="dark_mode">Dark Mode</string>
+    <string name="dark_mode_summary">Switch between light and dark theme</string>
 </resources>
