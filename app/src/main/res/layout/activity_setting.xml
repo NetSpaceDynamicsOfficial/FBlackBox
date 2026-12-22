@@ -9,6 +9,7 @@
     <include
             android:id="@+id/toolbar_layout"
             layout="@layout/view_toolbar"
+            android:background="@color/white"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             app:layout_constraintTop_toTopOf="parent" />
