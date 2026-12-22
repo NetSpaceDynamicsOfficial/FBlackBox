@@ -8,6 +8,7 @@
     <color name="primary_text">#0F172A</color>
     <color name="secondary_text">#64748B</color>
     <color name="white">#FFFFFFFF</color>
+    <color name="black">#000000</color>
 
     <!-- New semantic tokens for the redesigned home dashboard -->
     <color name="background">#F7F8FA</color>
