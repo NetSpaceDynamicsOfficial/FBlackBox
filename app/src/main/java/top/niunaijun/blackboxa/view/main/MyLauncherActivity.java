@@ -60,7 +60,7 @@ import top.niunaijun.blackboxa.view.setting.MySettingsActivity;
  *  - Dark dashboard listing cloned/sandboxed apps
  *  - Left slide-in drawer menu with: Home, Installed Apps, Import APK, Settings, About
  *  - "Import APK" opens any file manager to pick an APK, copies it to cache, installs
- *    into the sandbox via BlackBoxCore.installPackageAsUser(File, int), and refreshes home
+ *    into the sandbox via BlackBoxCore.installPackageAsUser(File, int), refreshes home
  *  - Launch overlay with progress while sandbox boots
  *  - Long-press app card: Launch / Force Stop / Clear Data / Uninstall
  *  - Persistence via SharedPreferences
@@ -68,6 +68,8 @@ import top.niunaijun.blackboxa.view.setting.MySettingsActivity;
 public class MyLauncherActivity extends AppCompatActivity {
 
     private static final int USER_ID = 0;
+    private static final int REQ_PICK_APK = 1001;
+
     private static final String PREFS_NAME = "blackbox_launcher_prefs_v1";
     private static final String KEY_CLONED_APPS = "cloned_apps";
     private static final String KEY_LAST_LAUNCH_PREFIX = "last_launch_";
@@ -109,12 +111,14 @@ public class MyLauncherActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
                 getWindow().setStatusBarColor(COLOR_BG);
                 getWindow().setNavigationBarColor(COLOR_BG);
             }
         } catch (Throwable ignored) {}
+
         buildUi();
         refreshHome();
     }
@@ -207,7 +211,7 @@ public class MyLauncherActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView title = new TextView(this);
-        title.setText("Operating System");
+        title.setText("BlackBox");
         title.setTextColor(COLOR_TEXT);
         title.setTextSize(20);
         title.setTypeface(null, Typeface.BOLD);
@@ -224,7 +228,12 @@ public class MyLauncherActivity extends AppCompatActivity {
         settingsBtn.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                startActivity(new Intent(MyLauncherActivity.this, MySettingsActivity.class));
+                try {
+                    startActivity(new Intent(
+                            MyLauncherActivity.this, MySettingsActivity.class));
+                } catch (Throwable t) {
+                    toast("Failed to open Settings");
+                }
             }
         });
         header.addView(settingsBtn, new LinearLayout.LayoutParams(
@@ -241,7 +250,7 @@ public class MyLauncherActivity extends AppCompatActivity {
         empty.setVisibility(View.GONE);
 
         TextView icon = new TextView(this);
-        icon.setText(""); // 📦
+        icon.setText("\uD83D\uDCE6"); // 📦
         icon.setTextSize(64);
         empty.addView(icon);
 
@@ -255,7 +264,8 @@ public class MyLauncherActivity extends AppCompatActivity {
         empty.addView(text);
 
         TextView hint = new TextView(this);
-        hint.setText("Tap \u2630 at the top-left, then choose 'Import APK' or 'Installed Apps'.");
+        hint.setText("Tap \u2630 at the top-left, then choose "
+                + "'Import APK' or 'Installed Apps'.");
         hint.setTextColor(COLOR_MUTED);
         hint.setTextSize(14);
         hint.setGravity(Gravity.CENTER);
@@ -860,8 +870,9 @@ public class MyLauncherActivity extends AppCompatActivity {
                     if (tempApk.exists()) tempApk.delete();
 
                     InputStream in = getContentResolver().openInputStream(uri);
-                    if (in == null) throw new IllegalStateException(
-                            "Cannot open selected file");
+                    if (in == null) {
+                        throw new IllegalStateException("Cannot open selected file");
+                    }
                     FileOutputStream out = new FileOutputStream(tempApk);
                     byte[] buf = new byte[8192];
                     int n;
@@ -896,8 +907,10 @@ public class MyLauncherActivity extends AppCompatActivity {
 
                     // 5. Install into sandbox
                     BlackBoxCore bb = BlackBoxCore.get();
-                    if (bb == null) throw new IllegalStateException(
-                            "Sandbox engine not initialized");
+                    if (bb == null) {
+                        throw new IllegalStateException(
+                                "Sandbox engine not initialized");
+                    }
                     bb.installPackageAsUser(tempApk, USER_ID);
 
                     // 6. Verify install
@@ -914,7 +927,9 @@ public class MyLauncherActivity extends AppCompatActivity {
                             }
                         }
                     } catch (Throwable ignored) {}
-                    if (!found) throw new IllegalStateException("Install failed");
+                    if (!found) {
+                        throw new IllegalStateException("Install failed");
+                    }
 
                     // 7. Persist
                     saveClonedApp(pkgName);
@@ -1096,7 +1111,7 @@ public class MyLauncherActivity extends AppCompatActivity {
     }
 
     // ============================================================
-    // INSTALL OVERLAY (used by APK import)
+    // INSTALL OVERLAY
     // ============================================================
 
     private void showOverlay(String titleText, String statusText) {
