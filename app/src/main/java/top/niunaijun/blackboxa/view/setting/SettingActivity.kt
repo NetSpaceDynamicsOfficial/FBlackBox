@@ -20,17 +20,21 @@ class SettingActivity : BaseActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Theme-aware system bars (white in light / black in dark).
-        // Called BEFORE setContentView to avoid a flash of the wrong color.
-        applyWhiteSystemBars()
+        // 1) Apply system bars BEFORE setContentView so the window is already
+        //    correct color on the very first frame (no theme-colored flash).
+        applyThemeSystemBars()
 
         setContentView(viewBinding.root)
         viewBinding.root.setBackgroundColor(themeBg())
 
+        // 2) initToolbar first — this creates the Toolbar view and its
+        //    navigationIcon (back arrow). We can only tint what exists.
         initToolbar(viewBinding.toolbarLayout.toolbar, R.string.setting, true)
-        // Toolbar colors come from the SAME theme source as the system bars,
-        // so toolbar + bars are always in sync (light: white+black text,
-        // dark: black+white text).
+
+        // 3) Toolbar colors come from the SAME theme source as the system
+        //    bars (App.isDarkMode) → toolbar + bars stay perfectly synced.
+        //    Light:  white bar + white toolbar + black title/icon
+        //    Dark:   black bar + black toolbar + white title/icon
         applyToolbarTheme()
 
         supportFragmentManager.beginTransaction()
@@ -38,20 +42,41 @@ class SettingActivity : BaseActivity() {
                 .commit()
     }
 
-    /** Single source of truth for the current theme background color. */
+    /**
+     * Safety net: App.kt re-applies system bars via its onActivityResumed
+     * callback, but it does NOT re-apply the toolbar theme. If anything
+     * (dialogs, config changes, third-party views) mutates toolbar colors
+     * while the activity is backgrounded, onResume is where we re-assert.
+     * All operations are idempotent — repeated calls are no-ops if unchanged.
+     */
+    override fun onResume() {
+        super.onResume()
+        applyThemeSystemBars()
+        applyToolbarTheme()
+    }
+
+    // ---------------------------------------------------------------------
+    //  Theme helpers — LINKED TO App.kt (App.isDarkMode is the single source)
+    // ---------------------------------------------------------------------
+
+    /** Background color for current theme — driven by App.isDarkMode(this). */
     private fun themeBg(): Int = if (App.isDarkMode(this)) Color.BLACK else Color.WHITE
 
-    /** Single source of truth for the current theme foreground (text/icon) color. */
+    /** Foreground (text/icon) color — inverted from background for contrast. */
     private fun themeFg(): Int = if (App.isDarkMode(this)) Color.WHITE else Color.BLACK
 
     /**
-     * Applies the current theme to the status bar, navigation bar, and window
-     * background, plus toggles the system-bar icon color so icons stay visible.
+     * Applies the current theme to:
+     *  - Status bar background
+     *  - Navigation bar background
+     *  - Window (decorView) background
+     *  - System-bar icon brightness (dark icons on light bg, light icons on dark bg)
      *
-     * Name kept as `applyWhiteSystemBars` per existing convention, but the
-     * method is now theme-aware (reads App.isDarkMode()).
+     * Reads App.isDarkMode(this) — so toggling the switch in SettingFragment
+     * (which calls App.setThemeMode() → recreateAllActivities) makes this
+     * screen re-render in the new theme automatically.
      */
-    private fun applyWhiteSystemBars() {
+    private fun applyThemeSystemBars() {
         val dark = App.isDarkMode(this)
         val bg = themeBg()
 
@@ -80,12 +105,14 @@ class SettingActivity : BaseActivity() {
     }
 
     /**
-     * Applies the current theme to the toolbar:
-     *  - Background  : same as system bars (white light / black dark)
-     *  - Title text  : contrasting (black on light / white on dark)
-     *  - Nav icon    : back-arrow tinted to match the title
+     * Applies the current theme to the toolbar. Same App.isDarkMode source
+     * as the system bars — this is the "link":
      *
-     * Must be called AFTER initToolbar() — initToolbar creates the back-arrow
+     *   - Background    : matches system bar color (white light / black dark)
+     *   - Title text    : contrasting (black on light / white on dark)
+     *   - Nav icon      : back-arrow tinted to match the title
+     *
+     * Must run AFTER initToolbar() — initToolbar creates the back-arrow
      * navigationIcon, and there is nothing to tint until it exists.
      */
     private fun applyToolbarTheme() {
