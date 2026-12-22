@@ -1,86 +1,30 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
-
-    <!-- Primary app theme -->
-    <style name="AppTheme" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <!-- Brand -->
-        <item name="colorPrimary">@color/colorPrimary</item>
-        <item name="colorPrimaryVariant">@color/colorPrimaryVariant</item>
-        <item name="colorOnPrimary">@color/colorOnPrimary</item>
-
-        <item name="colorSecondary">@color/colorSecondary</item>
-        <item name="colorSecondaryVariant">@color/colorSecondaryVariant</item>
-        <item name="colorOnSecondary">@color/colorOnSecondary</item>
-
-        <!-- Surfaces -->
-        <item name="android:colorBackground">@color/background</item>
-        <item name="colorSurface">@color/colorSurface</item>
-        <item name="colorOnSurface">@color/colorOnSurface</item>
-
-        <!-- System bars -->
-        <item name="android:statusBarColor" tools:targetApi="l">@color/surface</item>
-        <item name="android:navigationBarColor" tools:targetApi="l">@color/surface</item>
-        <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
-        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
-
-        <!-- Window -->
+    <!-- Base application theme. -->
+    <style name="Theme.BlackBox" parent="Theme.MaterialComponents.Light.NoActionBar">
+        <!-- Primary brand color. -->
+        <item name="colorPrimary">@color/primary</item>
+        <item name="colorPrimaryVariant">@color/primary_dark</item>
+        <item name="colorOnPrimary">@color/white</item>
+        <!-- Secondary brand color. -->
+        <item name="colorSecondary">@color/accent</item>
+        <item name="colorSecondaryVariant">@color/accent</item>
+        <item name="colorOnSecondary">@color/white</item>
+        <!-- Status bar color. -->
+        <item name="android:statusBarColor" tools:targetApi="l">?attr/colorPrimaryVariant</item>
+        <!-- Window background (neutral canvas for cards). -->
         <item name="android:windowBackground">@color/background</item>
-        <item name="android:windowNoTitle">true</item>
-
-        <!-- Typography defaults -->
-        <item name="android:textColorPrimary">@color/on_surface</item>
-        <item name="android:textColorSecondary">@color/on_surface_secondary</item>
-        <item name="android:textColorHint">@color/on_surface_tertiary</item>
+        <!-- Customize your theme here. -->
+        <item name="actionMenuTextColor">@color/primary_text</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
     </style>
 
-    <!-- Alias kept so any external reference to Theme.BlackBox still resolves -->
-    <style name="Theme.BlackBox" parent="AppTheme" />
+    <style name="ToolBarColorStyle" parent="ThemeOverlay.AppCompat.ActionBar">
+        <item name="actionMenuTextColor">@color/white</item>
+        <item name="colorControlNormal">@color/white</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
+    </style>
 
-    <!--
-        Welcome / splash theme — referenced from AndroidManifest.xml (WelcomeActivity).
-        Uses the existing @drawable/splash as the window background so the splash
-        transition is a plain image swap, no extra drawable needed.
-    -->
-    <style name="WelcomeTheme" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <style name="WelcomeTheme" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowBackground">@drawable/splash</item>
-        <item name="android:windowNoTitle">true</item>
-        <item name="android:windowFullscreen">true</item>
-        <item name="android:windowContentOverlay">@null</item>
-        <item name="android:statusBarColor" tools:targetApi="l">@android:color/transparent</item>
-        <item name="android:navigationBarColor" tools:targetApi="l">@android:color/transparent</item>
-        <item name="android:windowLightStatusBar" tools:targetApi="m">false</item>
     </style>
-
-    <!-- Toolbar title / subtitle text appearances -->
-    <style name="ToolbarTitle" parent="TextAppearance.MaterialComponents.Headline6">
-        <item name="android:textColor">@color/on_surface</item>
-        <item name="android:textSize">20sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:letterSpacing">0.0</item>
-    </style>
-
-    <style name="ToolbarSubtitle" parent="TextAppearance.MaterialComponents.Body2">
-        <item name="android:textColor">@color/on_surface_secondary</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:letterSpacing">0.01</item>
-    </style>
-
-    <!-- FAB shape: slightly rounded-square (modern Material 3 look) -->
-    <style name="FabShape" parent="">
-        <item name="cornerFamily">rounded</item>
-        <item name="cornerSize">16dp</item>
-    </style>
-
-    <!-- App card -->
-    <style name="AppCard" parent="Widget.MaterialComponents.CardView">
-        <item name="cardBackgroundColor">@color/surface</item>
-        <item name="cardCornerRadius">16dp</item>
-        <item name="cardElevation">0dp</item>
-        <item name="strokeColor">@color/stroke_subtle</item>
-        <item name="strokeWidth">1dp</item>
-        <item name="rippleColor">@color/ripple</item>
-        <item name="android:clickable">true</item>
-        <item name="android:focusable">true</item>
-    </style>
-
 </resources>
