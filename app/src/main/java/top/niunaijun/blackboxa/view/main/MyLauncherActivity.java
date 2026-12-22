@@ -68,7 +68,7 @@ import top.niunaijun.blackboxa.view.setting.MySettingsActivity;
 public class MyLauncherActivity extends AppCompatActivity {
 
     private static final int USER_ID = 0;
-    priv. static final String PREFS_NAME = "blackbox_launcher_prefs_v1";
+    private static final String PREFS_NAME = "blackbox_launcher_prefs_v1";
     private static final String KEY_CLONED_APPS = "cloned_apps";
     private static final String KEY_LAST_LAUNCH_PREFIX = "last_launch_";
 
