@@ -20,9 +20,8 @@
         <activity android:name=".view.setting.SettingActivity" />
         <activity android:name=".view.gms.GmsManagerActivity" />
         <activity
-            android:name=".view.main.WelcomeActivity"
-            android:launchMode="singleTop"
-            android:theme="@style/WelcomeTheme">
+            android:name=".view.main.MyLauncherActivity"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
