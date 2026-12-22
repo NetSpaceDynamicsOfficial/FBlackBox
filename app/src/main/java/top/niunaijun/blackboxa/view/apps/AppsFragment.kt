@@ -1,13 +1,22 @@
 package top.niunaijun.blackboxa.view.apps
 
+import android.graphics.Color
 import android.graphics.Point
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.TextUtils
 import android.util.Log
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.AbsListView
+import android.widget.BaseAdapter
+import android.widget.LinearLayout
+import android.widget.ListPopupWindow
+import android.widget.TextView
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
@@ -46,7 +55,8 @@ class AppsFragment : Fragment() {
 
     private val viewBinding: FragmentAppsBinding by inflate()
 
-    private var popupMenu: PopupMenu? = null
+    // Changed type: PopupMenu -> ListPopupWindow (styled custom popup)
+    private var popupMenu: ListPopupWindow? = null
 
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -151,7 +161,7 @@ class AppsFragment : Fragment() {
         }
     }
 
-    private fun onItemMove(fromPosition:Int, toPosition:Int){
+    private fun onItemMove(fromPosition: Int, toPosition: Int) {
         if (fromPosition < toPosition) {
             for (i in fromPosition until toPosition) {
                 Collections.swap(mAdapter.getItems(), i, i + 1)
@@ -166,36 +176,148 @@ class AppsFragment : Fragment() {
 
     private fun setOnLongClick() {
         mAdapter.setItemLongClickListener { view, data, _ ->
-            popupMenu = PopupMenu(requireContext(),view).also {
-                it.inflate(R.menu.app_menu)
-                it.setOnMenuItemClickListener { item ->
-                    when (item.itemId) {
-                        R.id.app_remove -> {
-                            if (data.isXpModule) {
-                                toast(R.string.uninstall_module_toast)
-                            } else {
-                                unInstallApk(data)
-                            }
-                        }
+            // Replaces previous PopupMenu block — same anchor, same menu resource,
+            // but rendered via a styled ListPopupWindow (white text + colored accent bar).
+            showStyledPopupMenu(view, data)
+            true
+        }
+    }
 
-                        R.id.app_clear -> {
-                            clearApk(data)
-                        }
+    /**
+     * Styled popup menu:
+     *  - Default popup background (pulled from theme's android:popupBackground)
+     *  - White bold text per item
+     *  - Colored left accent bar per item to visually differentiate actions
+     */
+    private fun showStyledPopupMenu(anchor: View, data: AppInfo) {
+        // Read the menu titles from the same resource, so the option order & labels
+        // stay in sync with R.menu.app_menu without duplicating strings.
+        val tempPopup = PopupMenu(requireContext(), anchor)
+        tempPopup.inflate(R.menu.app_menu)
+        val menu = tempPopup.menu
 
-                        R.id.app_stop -> {
-                            stopApk(data)
-                        }
+        val menuTitles = ArrayList<String>(menu.size())
+        val menuIds = ArrayList<Int>(menu.size())
+        for (i in 0 until menu.size()) {
+            val item = menu.getItem(i)
+            menuTitles.add(item.title.toString())
+            menuIds.add(item.itemId)
+        }
 
-                        R.id.app_shortcut -> {
-                            ShortcutUtil.createShortcut(requireContext(), userID, data)
-                        }
-                    }
-                    return@setOnMenuItemClickListener true
+        val styledAdapter = object : BaseAdapter() {
+            override fun getCount(): Int = menuTitles.size
+            override fun getItem(position: Int): Any = menuTitles[position]
+            override fun getItemId(position: Int): Long = menuIds[position].toLong()
+
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val row = (convertView as? LinearLayout) ?: LinearLayout(requireContext()).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = AbsListView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
                 }
-                it.show()
+
+                // Reset children once on first creation.
+                if (row.childCount == 0) {
+                    val accentBar = View(requireContext()).apply {
+                        layoutParams = LinearLayout.LayoutParams(dp(4), dp(36))
+                    }
+                    row.addView(accentBar)
+
+                    val label = TextView(requireContext()).apply {
+                        layoutParams = LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT
+                        ).apply { marginStart = dp(12) }
+                        setPadding(dp(8), dp(12), dp(20), dp(12))
+                        setTextColor(Color.WHITE)
+                        textSize = 15f
+                        setTypeface(null, Typeface.BOLD)
+                    }
+                    row.addView(label)
+                }
+
+                val itemId = menuIds[position]
+
+                (row.getChildAt(0))?.setBackgroundColor(itemAccentColor(itemId))
+                (row.getChildAt(1) as? TextView)?.text = menuTitles[position]
+
+                return row
+            }
+        }
+
+        val popup = ListPopupWindow(requireContext())
+        popup.anchorView = anchor
+        popup.setAdapter(styledAdapter)
+        popup.isModal = true
+        popup.width = dp(200)
+        popup.verticalOffset = dp(4)
+        popup.setBackgroundDrawable(resolveDefaultPopupBackground())
+
+        popup.setOnItemClickListener { _, _, position, _ ->
+            handleMenuAction(menuIds[position], data)
+            popup.dismiss()
+        }
+
+        popupMenu = popup
+        popup.show()
+    }
+
+    /**
+     * Accent color per menu action. Text stays white — the accent bar alone
+     * differentiates "danger / caution / neutral / positive" actions.
+     */
+    private fun itemAccentColor(itemId: Int): Int = when (itemId) {
+        R.id.app_remove -> Color.parseColor("#FF5252")   // red   — destructive
+        R.id.app_clear -> Color.parseColor("#FFA726")    // amber — caution
+        R.id.app_stop -> Color.parseColor("#42A5F5")     // blue  — neutral
+        R.id.app_shortcut -> Color.parseColor("#66BB6A") // green — positive
+        else -> Color.WHITE
+    }
+
+    /**
+     * Returns the theme's default popup background drawable so the popup
+     * keeps its "default" chrome. Falls back to a rounded dark surface if
+     * the theme doesn't expose one.
+     */
+    private fun resolveDefaultPopupBackground() = run {
+        val attrs = intArrayOf(android.R.attr.popupBackground)
+        val ta = requireContext().obtainStyledAttributes(attrs)
+        val resId = ta.getResourceId(0, 0)
+        ta.recycle()
+
+        if (resId != 0) {
+            requireContext().getDrawable(resId)
+        } else {
+            GradientDrawable().apply {
+                setColor(Color.parseColor("#2E2E2E"))
+                cornerRadius = dp(8).toFloat()
             }
         }
     }
+
+    /**
+     * Preserves all previous PopupMenu click-handling logic.
+     */
+    private fun handleMenuAction(itemId: Int, data: AppInfo) {
+        when (itemId) {
+            R.id.app_remove -> {
+                if (data.isXpModule) {
+                    toast(R.string.uninstall_module_toast)
+                } else {
+                    unInstallApk(data)
+                }
+            }
+            R.id.app_clear -> clearApk(data)
+            R.id.app_stop -> stopApk(data)
+            R.id.app_shortcut -> ShortcutUtil.createShortcut(requireContext(), userID, data)
+        }
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
     private fun initData() {
         viewBinding.stateView.showLoading()
         viewModel.getInstalledApps(userID)
@@ -218,7 +340,6 @@ class AppsFragment : Fragment() {
                 viewModel.getInstalledApps(userID)
                 scanUser()
             }
-
         }
 
         viewModel.launchLiveData.observe(viewLifecycleOwner) {
@@ -262,10 +383,10 @@ class AppsFragment : Fragment() {
     private fun stopApk(info: AppInfo) {
         MaterialDialog(requireContext()).show {
             title(R.string.app_stop)
-            message(text = getString(R.string.app_stop_hint,info.name))
+            message(text = getString(R.string.app_stop_hint, info.name))
             positiveButton(R.string.done) {
                 BlackBoxCore.get().stopPackage(info.packageName, userID)
-                toast(getString(R.string.is_stop,info.name))
+                toast(getString(R.string.is_stop, info.name))
             }
             negativeButton(R.string.cancel)
         }
@@ -278,7 +399,7 @@ class AppsFragment : Fragment() {
     private fun clearApk(info: AppInfo) {
         MaterialDialog(requireContext()).show {
             title(R.string.app_clear)
-            message(text = getString(R.string.app_clear_hint,info.name))
+            message(text = getString(R.string.app_clear_hint, info.name))
             positiveButton(R.string.done) {
                 showLoading()
                 viewModel.clearApkData(info.packageName, userID)
@@ -300,7 +421,7 @@ class AppsFragment : Fragment() {
 
     private fun showLoading() {
         Log.d("nfh", "AppsFragment.showLoading")
-        if(requireActivity() is LoadingActivity){
+        if (requireActivity() is LoadingActivity) {
             (requireActivity() as LoadingActivity).showLoading()
         }
     }
@@ -308,21 +429,18 @@ class AppsFragment : Fragment() {
 
     private fun hideLoading() {
         Log.d("nfh", "AppsFragment.hideLoading")
-        if(requireActivity() is LoadingActivity){
+        if (requireActivity() is LoadingActivity) {
             (requireActivity() as LoadingActivity).hideLoading()
         }
     }
 
 
-    companion object{
-        fun newInstance(userID:Int): AppsFragment {
+    companion object {
+        fun newInstance(userID: Int): AppsFragment {
             val fragment = AppsFragment()
             val bundle = bundleOf("userID" to userID)
             fragment.arguments = bundle
             return fragment
         }
     }
-
-
-
 }
