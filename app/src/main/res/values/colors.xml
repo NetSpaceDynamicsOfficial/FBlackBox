@@ -16,7 +16,7 @@
     <color name="black">#FF000000</color>
 
     <!-- Semantic tokens for the home dashboard (dark) -->
-    <color name="background">#FF000000</color>
+    <color name="background">#FFFFFFFF</color>
     <color name="surface">#1E293B</color>
     <color name="stroke">#334155</color>
 
