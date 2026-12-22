@@ -8,10 +8,10 @@
     <color name="primary_text">#0F172A</color>
     <color name="secondary_text">#64748B</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="black">#000000</color>
+    <color name="black">#1E293B</color>
 
     <!-- New semantic tokens for the redesigned home dashboard -->
-    <color name="background">#000000</color>
+    <color name="background">#FFFFFFFF</color>
     <color name="surface">#FFFFFFFF</color>
     <color name="stroke">#E2E8F0</color>
     <color name="subtitle_text">#CBD5E1</color>
