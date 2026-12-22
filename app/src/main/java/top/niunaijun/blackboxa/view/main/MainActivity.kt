@@ -2,11 +2,15 @@ package top.niunaijun.blackboxa.view.main
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
+import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.edit
+import androidx.core.graphics.drawable.DrawableCompat
 import androidx.viewpager2.widget.ViewPager2
 import com.afollestad.materialdialogs.MaterialDialog
 import com.afollestad.materialdialogs.input.input
@@ -35,13 +39,90 @@ class MainActivity : LoadingActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Theme-aware system bars (white in light / black in dark).
+        // Called BEFORE setContentView to avoid a flash of the wrong color.
+        applyThemeSystemBars()
+
         setContentView(viewBinding.root)
+        viewBinding.root.setBackgroundColor(themeBg())
+
         initToolbar(viewBinding.toolbarLayout.toolbar, R.string.app_name)
+        // Toolbar colors come from the SAME theme source as the system bars,
+        // so toolbar + bars stay in sync (light: white+black text,
+        // dark: black+white text). Must run AFTER initToolbar (which creates
+        // the back-arrow navigationIcon) and BEFORE initToolbarSubTitle().
+        applyToolbarTheme()
+
         initViewPager()
         initFab()
         initToolbarSubTitle()
 //        val serverManager = ServerManager(this)
 //        serverManager.startServer()
+    }
+
+    /** Single source of truth for the current theme background color. */
+    private fun themeBg(): Int = if (App.isDarkMode(this)) Color.BLACK else Color.WHITE
+
+    /** Single source of truth for the current theme foreground (text/icon) color. */
+    private fun themeFg(): Int = if (App.isDarkMode(this)) Color.WHITE else Color.BLACK
+
+    /**
+     * Applies the current theme to the status bar, navigation bar, and window
+     * background, plus toggles the system-bar icon color so icons stay visible.
+     */
+    private fun applyThemeSystemBars() {
+        val dark = App.isDarkMode(this)
+        val bg = themeBg()
+
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        window.decorView.setBackgroundColor(bg)
+
+        var flags = window.decorView.systemUiVisibility
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            // API 23+: dark status-bar icons for light background, light icons for dark.
+            flags = if (dark) {
+                flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+            } else {
+                flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            // API 26+: dark nav-bar icons for light background, light icons for dark.
+            flags = if (dark) {
+                flags and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+            } else {
+                flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            }
+        }
+        window.decorView.systemUiVisibility = flags
+    }
+
+    /**
+     * Applies the current theme to the toolbar:
+     *  - Background    : same as system bars (white light / black dark)
+     *  - Title text    : contrasting (black on light / white on dark)
+     *  - Subtitle text : same contrast as title (MainActivity shows user remark here)
+     *  - Nav icon      : back-arrow tinted to match the title
+     *
+     * Must be called AFTER initToolbar() — initToolbar creates the back-arrow
+     * navigationIcon, and there is nothing to tint until it exists.
+     */
+    private fun applyToolbarTheme() {
+        val bg = themeBg()
+        val fg = themeFg()
+
+        val toolbar = viewBinding.toolbarLayout.toolbar
+        toolbar.setBackgroundColor(bg)
+        toolbar.setTitleTextColor(fg)
+        toolbar.setSubtitleTextColor(fg)
+
+        toolbar.navigationIcon?.let { icon ->
+            val wrapped = DrawableCompat.wrap(icon.mutate())
+            DrawableCompat.setTint(wrapped, fg)
+            toolbar.navigationIcon = wrapped
+        }
     }
 
     private fun initToolbarSubTitle() {
