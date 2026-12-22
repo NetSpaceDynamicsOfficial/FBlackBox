@@ -1,18 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Core brand palette (deep slate + indigo accent) -->
+    <!-- Core brand palette (dark canvas + indigo accent) -->
     <color name="primary">#1E293B</color>
     <color name="primary_dark">#0F172A</color>
     <color name="primary_light">#334155</color>
     <color name="accent">#6366F1</color>
-    <color name="primary_text">#0F172A</color>
-    <color name="secondary_text">#64748B</color>
-    <color name="white">#FFFFFFFF</color>
-    <color name="black">#1E293B</color>
 
-    <!-- New semantic tokens for the redesigned home dashboard -->
-    <color name="background">#FFFFFFFF</color>
-    <color name="surface">#FFFFFFFF</color>
-    <color name="stroke">#E2E8F0</color>
+    <!-- Text tokens (inverted for dark canvas) -->
+    <color name="primary_text">#FFFFFFFF</color>
+    <color name="secondary_text">#94A3B8</color>
     <color name="subtitle_text">#CBD5E1</color>
+
+    <!-- Absolute black / white -->
+    <color name="white">#FFFFFFFF</color>
+    <color name="black">#FF000000</color>
+
+    <!-- Semantic tokens for the home dashboard (dark) -->
+    <color name="background">#FF000000</color>
+    <color name="surface">#1E293B</color>
+    <color name="stroke">#334155</color>
+
+    <!-- Optional: highlight / special colors you asked for -->
+    <color name="success">#22C55E</color>
+    <color name="warning">#F59E0B</color>
+    <color name="error">#EF4444</color>
 </resources>
