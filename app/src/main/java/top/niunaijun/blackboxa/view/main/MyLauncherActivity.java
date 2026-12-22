@@ -51,7 +51,7 @@ import java.util.Set;
 
 import top.niunaijun.blackbox.BlackBoxCore;
 import top.niunaijun.blackbox.utils.AbiUtils;
-import top.niunaijun.blackboxa.view.setting.SettingActivity;
+import top.niunaijun.blackboxa.view.setting.MySettingActivity;
 
 /**
  * FBlackBox Launcher — single-file UI.
@@ -209,7 +209,7 @@ public class MyLauncherActivity extends AppCompatActivity {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView title = new TextView(this);
-        title.setText("BlackBox");
+        title.setText("Operating System");
         title.setTextColor(COLOR_TEXT);
         title.setTextSize(20);
         title.setTypeface(null, Typeface.BOLD);
@@ -243,7 +243,7 @@ public class MyLauncherActivity extends AppCompatActivity {
         empty.setVisibility(View.GONE);
 
         TextView icon = new TextView(this);
-        icon.setText("\uD83D\uDCE6"); // 📦
+        icon.setText(""); // 📦
         icon.setTextSize(64);
         empty.addView(icon);
 
@@ -329,7 +329,7 @@ public class MyLauncherActivity extends AppCompatActivity {
                         closeDrawer();
                         try {
                             startActivity(new Intent(
-                                    MyLauncherActivity.this, SettingActivity.class));
+                                    MyLauncherActivity.this, MySettingActivity.class));
                         } catch (Throwable t) {
                             toast("Failed to open Settings");
                         }
