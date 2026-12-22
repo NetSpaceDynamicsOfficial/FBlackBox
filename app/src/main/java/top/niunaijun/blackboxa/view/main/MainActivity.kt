@@ -2,13 +2,24 @@ package top.niunaijun.blackboxa.view.main
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.view.ViewGroup
+import android.widget.AbsListView
+import android.widget.BaseAdapter
+import android.widget.ListPopupWindow
+import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.widget.ActionMenuView
+import androidx.appcompat.widget.PopupMenu
+import androidx.appcompat.widget.Toolbar
 import androidx.core.content.edit
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.viewpager2.widget.ViewPager2
@@ -37,6 +48,8 @@ class MainActivity : LoadingActivity() {
 
     private var currentUser = 0
 
+    private var overflowPopup: ListPopupWindow? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
@@ -48,15 +61,16 @@ class MainActivity : LoadingActivity() {
         viewBinding.root.setBackgroundColor(themeBg())
 
         initToolbar(viewBinding.toolbarLayout.toolbar, R.string.app_name)
-        // Toolbar colors come from the SAME theme source as the system bars,
-        // so toolbar + bars stay in sync (light: white+black text,
-        // dark: black+white text). Must run AFTER initToolbar (which creates
-        // the back-arrow navigationIcon) and BEFORE initToolbarSubTitle().
+        // Toolbar colors come from the SAME theme source as the system bars.
         applyToolbarTheme()
 
         initViewPager()
         initFab()
+        // FAB colors come from the theme (contrast against page background).
+        applyFabTheme()
         initToolbarSubTitle()
+        // Replace default overflow popup with a styled one (dark bg + white text).
+        setupStyledOverflow()
 //        val serverManager = ServerManager(this)
 //        serverManager.startServer()
     }
@@ -81,7 +95,6 @@ class MainActivity : LoadingActivity() {
 
         var flags = window.decorView.systemUiVisibility
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            // API 23+: dark status-bar icons for light background, light icons for dark.
             flags = if (dark) {
                 flags and View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
             } else {
@@ -89,7 +102,6 @@ class MainActivity : LoadingActivity() {
             }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            // API 26+: dark nav-bar icons for light background, light icons for dark.
             flags = if (dark) {
                 flags and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
             } else {
@@ -101,13 +113,10 @@ class MainActivity : LoadingActivity() {
 
     /**
      * Applies the current theme to the toolbar:
-     *  - Background    : same as system bars (white light / black dark)
-     *  - Title text    : contrasting (black on light / white on dark)
-     *  - Subtitle text : same contrast as title (MainActivity shows user remark here)
-     *  - Nav icon      : back-arrow tinted to match the title
-     *
-     * Must be called AFTER initToolbar() — initToolbar creates the back-arrow
-     * navigationIcon, and there is nothing to tint until it exists.
+     *  - Background    : same as system bars
+     *  - Title text    : contrasting
+     *  - Subtitle text : contrasting (shows user remark)
+     *  - Nav icon      : tinted to match title
      */
     private fun applyToolbarTheme() {
         val bg = themeBg()
@@ -124,6 +133,144 @@ class MainActivity : LoadingActivity() {
             toolbar.navigationIcon = wrapped
         }
     }
+
+    /**
+     * FAB theming — linked to the same theme helpers.
+     *
+     * FAB background uses themeFg() (contrast to page bg) so it stands out on
+     * both white and black screens. Icon uses themeBg() (matches page bg) so
+     * the icon is visible on top of the FAB.
+     *
+     *   Light mode  -> black FAB + white icon
+     *   Dark mode   -> white FAB + black icon
+     */
+    private fun applyFabTheme() {
+        val fg = themeFg()
+        val bg = themeBg()
+
+        viewBinding.fab.backgroundTintList = ColorStateList.valueOf(fg)
+        viewBinding.fab.imageTintList = ColorStateList.valueOf(bg)
+    }
+
+    // ---------------------------------------------------------------------
+    //  Styled overflow menu (replaces the default PopupMenu background/text)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Finds the toolbar's internal overflow button (inside ActionMenuView)
+     * and overrides its click to show our styled popup instead of the default.
+     * Runs after layout, so the menu has already been inflated by the framework.
+     */
+    private fun setupStyledOverflow() {
+        viewBinding.toolbarLayout.toolbar.post {
+            val overflow = findOverflowButton(viewBinding.toolbarLayout.toolbar) ?: return@post
+            overflow.setOnClickListener {
+                showStyledOverflowMenu(it)
+            }
+        }
+    }
+
+    /**
+     * Walks the toolbar children looking for the ActionMenuView, then returns
+     * its last child (that's the overflow "three dots" button).
+     */
+    private fun findOverflowButton(toolbar: Toolbar): View? {
+        for (i in 0 until toolbar.childCount) {
+            val child = toolbar.getChildAt(i)
+            if (child is ActionMenuView && child.childCount > 0) {
+                return child.getChildAt(child.childCount - 1)
+            }
+        }
+        return null
+    }
+
+    /**
+     * Shows a ListPopupWindow with a custom dark rounded background and
+     * WHITE bold text per item. Menu items are read live from
+     * R.menu.menu_main, so any future entries appear automatically.
+     */
+    private fun showStyledOverflowMenu(anchor: View) {
+        // Read items from the same menu resource, so labels/order stay in sync
+        // with R.menu.menu_main without duplicating strings.
+        val tempPopup = PopupMenu(this, anchor)
+        tempPopup.inflate(R.menu.menu_main)
+        val menu = tempPopup.menu
+
+        val titles = ArrayList<String>(menu.size())
+        val ids = ArrayList<Int>(menu.size())
+        for (i in 0 until menu.size()) {
+            val item = menu.getItem(i)
+            titles.add(item.title.toString())
+            ids.add(item.itemId)
+        }
+        if (titles.isEmpty()) return
+
+        val adapter = object : BaseAdapter() {
+            override fun getCount(): Int = titles.size
+            override fun getItem(position: Int): Any = titles[position]
+            override fun getItemId(position: Int): Long = ids[position].toLong()
+
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val tv = (convertView as? TextView) ?: TextView(this@MainActivity).apply {
+                    layoutParams = AbsListView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    )
+                    setPadding(dp(20), dp(14), dp(20), dp(14))
+                    setTextColor(Color.WHITE)
+                    textSize = 15f
+                    setTypeface(null, Typeface.BOLD)
+                }
+                tv.text = titles[position]
+                return tv
+            }
+        }
+
+        val popup = ListPopupWindow(this)
+        popup.anchorView = anchor
+        popup.setAdapter(adapter)
+        popup.isModal = true
+        popup.width = dp(200)
+        popup.verticalOffset = dp(4)
+        popup.setBackgroundDrawable(createOverflowBackground())
+
+        popup.setOnItemClickListener { _, _, position, _ ->
+            handleMenuAction(ids[position])
+            popup.dismiss()
+        }
+
+        overflowPopup = popup
+        popup.show()
+    }
+
+    /**
+     * Special dark background for the overflow popup — rounded corners to
+     * match typical Material menu look. Independent from the light/dark
+     * toggle (user explicitly asked for a "special" background with white text).
+     */
+    private fun createOverflowBackground(): GradientDrawable {
+        return GradientDrawable().apply {
+            setColor(Color.parseColor("#2E2E2E"))
+            cornerRadius = dp(8).toFloat()
+        }
+    }
+
+    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+    /**
+     * Shared action dispatcher. Used by both the standard onOptionsItemSelected
+     * path and the custom styled overflow menu.
+     */
+    private fun handleMenuAction(itemId: Int) {
+        when (itemId) {
+            R.id.main_setting -> SettingActivity.start(this)
+            R.id.device_setting -> SettingActivity.start(this)
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    //  Existing methods — unchanged
+    // ---------------------------------------------------------------------
 
     private fun initToolbarSubTitle() {
         updateUserRemark(0)
@@ -228,6 +375,13 @@ class MainActivity : LoadingActivity() {
 
             }
         }
+
+    override fun onStop() {
+        super.onStop()
+        overflowPopup?.dismiss()
+        overflowPopup = null
+    }
+
     //创建菜单
     override fun onCreateOptionsMenu(menu: Menu?): Boolean {
         menuInflater.inflate(R.menu.menu_main, menu)
@@ -235,34 +389,9 @@ class MainActivity : LoadingActivity() {
     }
     //菜单点击事件
     override fun onOptionsItemSelected(item: MenuItem?): Boolean {
-        when (item?.itemId) {
-//            R.id.main_git -> {
-//                val intent =
-//                    Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/FBlackBox/BlackBox"))
-//                startActivity(intent)
-//            }
-
-            R.id.main_setting -> {
-                SettingActivity.start(this)
-            }
-            R.id.device_setting -> {
-                SettingActivity.start(this)
-            }
-
-//            R.id.main_tg -> {
-//                val intent =
-//                    Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/fvblackbox"))
-//                startActivity(intent)
-//            }
-
-//            R.id.fake_location -> {
-////                toast("Still Developing")
-//                val intent = Intent(this, FakeManagerActivity::class.java)
-//                intent.putExtra("userID", 0)
-//                startActivity(intent)
-//            }
-        }
-
+        // Delegate to the shared handler so the standard path and the styled
+        // popup path stay in sync.
+        item?.let { handleMenuAction(it.itemId) }
         return true
     }
     //静态方法
